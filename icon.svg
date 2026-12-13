@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Triad console">
+  <g fill="none" stroke="#3f8f8a" stroke-width="1.6" opacity="0.85">
+    <path d="M12 24 L18 11 L24 24 Z"/>
+  </g>
+  <circle cx="18" cy="10.5" r="3.6" fill="#2f6fb0"/>
+  <circle cx="11.4" cy="24.5" r="3.6" fill="#3f8f8a"/>
+  <circle cx="24.6" cy="24.5" r="3.6" fill="#c08a3e"/>
+</svg>

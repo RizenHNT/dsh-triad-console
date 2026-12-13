@@ -1,0 +1,13 @@
+- insert:
+    - id: 'dsh-triad-console:console'
+      name: 'dsh-triad-console'
+      config:
+        codexCommand: codex
+        agyCommand: agy
+        quotaCacheMs: 60000
+        turnTimeoutMs: 900000
+        maxTurns: 24
+        usageTimeoutMs: 30000
+        accountLocale: zh
+        allowHistory: false
+        codexWrite: false

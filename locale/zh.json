@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "三方对话台",
+    "description": "在当前会话中切换 Codex、DSH 和 Gemini（agy），独立草稿，按需查额度。",
+    "detail": "docs/DETAIL.md"
+  }
+}
