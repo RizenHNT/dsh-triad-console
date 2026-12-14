@@ -2,6 +2,8 @@
 
 在已有的 DSH Web 会话中打开「三方对话台」。窄屏可以从「更多会话视图」进入。宽屏并排显示 Codex、DSH 和 Gemini（agy），空间不足时切换渠道，各自保留草稿。手机用发送按钮提交，电脑用 Enter 发送、Shift + Enter 换行。点「额度」才会查询账户信息。
 
+1.1.1 在额度卡上标明剩余比例、重置时间和上次查询时间。展开面板时会检查一分钟的缓存。切换模型后重新展开可刷新计费来源。公开插件仅通过 DSH 的 DeepSeek 登录钱包服务查询余额。API 或其他渠道会显示查询指引，插件不会读取 API 密钥。
+
 ![手机渠道切换](preview/triad-mobile.jpg)
 
 ![三栏对话台](preview/triad-desktop.jpg)
@@ -28,4 +30,4 @@ dsh plugin --profile web add https://github.com/RizenHNT/dsh-triad-console
 
 Open Triad Console from a session's view menu. Switch between independent drafts on phones or compare three columns on wide screens. Install using the command above and restart DSH Web. Node 22+ is recommended. Sign in to each CLI locally. The DSH column uses the selected model with its own in-memory context.
 
-Only use this on a trusted single-user server. Authenticated users can run the host CLIs in session workspaces and incur model costs. Codex starts read-only. Setting codexWrite enables workspace writes. Setting allowHistory exposes recent Codex account history across workspaces. Both flags default to false. agy uses its own policies and receives prompts as process arguments. CLI tools can retain independent logs. Quota reads run on demand. Drafts are kept in page memory. Switching away can cancel an active request, refresh drops browser state, and restarting the host clears conversation references.
+Only use this on a trusted single-user server. Authenticated users can run the host CLIs in session workspaces and incur model costs. Codex starts read-only. Setting codexWrite enables workspace writes. Setting allowHistory exposes recent Codex account history across workspaces. Both flags default to false. agy uses its own policies and receives prompts as process arguments. CLI tools can retain independent logs. Quota reads run on demand. Codex shows the remaining allowance and reset time. Only DeepSeek sign-in wallets are queried. API users see a billing hint and no API keys are read. Drafts are kept in page memory. Switching away can cancel an active request, refresh drops browser state, and restarting the host clears conversation references.

@@ -26,11 +26,17 @@ window.__ModuleLoader__.load({
       'source.dsh': 'DSH',
       'source.agy': 'Gemini (agy)',
       'quota.codex': 'Codex quota',
-      'quota.dsh': 'DSH balance',
+      'quota.dsh': 'DeepSeek wallet',
       'quota.agy': 'Gemini quota',
       'quota.fiveHour': '5 hour',
       'quota.weekly': 'weekly',
       'quota.resetCredits': 'reset credits',
+      'quota.remaining': 'remaining',
+      'quota.snapshot': 'Checked',
+      'quota.walletLogin': 'Sign in to DeepSeek in DSH to see your wallet.',
+      'quota.apiBilling': 'API billing is separate. Check the DeepSeek platform.',
+      'quota.provider': 'Check the billing page of your selected provider.',
+      'quota.walletFailed': 'Wallet unavailable. Refresh to retry.',
       'quota.resetsAt': 'resets',
       'quota.refresh': 'Refresh quota',
       'quota.loading': 'Reading…',
@@ -64,11 +70,17 @@ window.__ModuleLoader__.load({
       'source.dsh': 'DSH',
       'source.agy': 'Gemini（agy）',
       'quota.codex': 'Codex 额度',
-      'quota.dsh': 'DSH 余额',
+      'quota.dsh': 'DeepSeek 登录钱包',
       'quota.agy': 'Gemini 额度',
       'quota.fiveHour': '5 小时',
       'quota.weekly': '每周',
       'quota.resetCredits': '重置券',
+      'quota.remaining': '剩余',
+      'quota.snapshot': '查询时间',
+      'quota.walletLogin': '请在 DSH 登录 DeepSeek 后查看钱包。',
+      'quota.apiBilling': 'API 单独计费，请到 DeepSeek 开放平台查看余额。',
+      'quota.provider': '请到当前服务商的计费页面查看余额。',
+      'quota.walletFailed': '钱包连接失败，请刷新重试。',
       'quota.resetsAt': '重置',
       'quota.refresh': '刷新额度',
       'quota.loading': '读取中…',
@@ -386,7 +398,7 @@ body[data-dsh-arcade] .dsh-triad-switch button[aria-pressed=true]::before {conte
       if (typeof iso !== 'string' || iso === '') return null
       const value = new Date(iso)
       if (Number.isNaN(value.getTime())) return null
-      return value.toLocaleString()
+      return value.toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
     }
 
     /** One quota card: label plus rendered rows, with `unavailable` instead of an error. */
@@ -405,17 +417,19 @@ body[data-dsh-arcade] .dsh-triad-switch button[aria-pressed=true]::before {conte
       }
       const window = (value) => {
         if (value === null || value === undefined) return t('quota.empty')
-        const percent = value.usedPercent === null || value.usedPercent === undefined ? '?' : `${value.usedPercent}%`
+        const left = Number.isFinite(value.usedPercent) ? Math.round(Math.max(0,Math.min(100,100-value.usedPercent))*10)/10 : null
+        const percent = left === null ? t('quota.empty') : t('quota.remaining')+' '+left+'%'
         const reset = timeLabel(value.resetsAt)
         return reset === null ? percent : `${percent} · ${t('quota.resetsAt')} ${reset}`
       }
       const credits = section.resetCreditsAvailable
+      const period=(mins, fallback)=>[section.primary,section.secondary].find(item=>item?.windowDurationMins===mins) ??
+        (fallback?.windowDurationMins == null ? fallback : null)
       return h('span', null,
-        h('span', { className: style.quotaLine }, `${t('quota.fiveHour')} ${window(section.primary)}`),
+        h('span', { className: style.quotaLine }, `${t('quota.fiveHour')} ${window(period(300,section.primary))}`),
         h('br'),
-        h('span', { className: style.quotaLine }, `${t('quota.weekly')} ${window(section.secondary)}`),
-        h('br'),
-        h('span', { className: style.quotaLine }, `${t('quota.resetCredits')} ${credits === null || credits === undefined ? '-' : credits}`))
+        h('span', { className: style.quotaLine }, `${t('quota.weekly')} ${window(period(10080,section.secondary))}`),
+        credits == null ? null : h('span',{className:style.quotaLine},h('br'),t('quota.resetCredits')+' '+credits))
     }
 
     function AgyQuota(props) {
@@ -435,7 +449,8 @@ body[data-dsh-arcade] .dsh-triad-switch button[aria-pressed=true]::before {conte
     function DshQuota(props) {
       const { t, section } = props
       if (section === undefined || section === null) return h('span', null, t('quota.loading'))
-      const model = section.model !== null && section.model !== undefined ? section.model.model : null
+      const model = section.model?.model ?? null
+      if (['walletLogin','apiBilling','provider','walletFailed'].includes(section.hint)) return h('span',null,t('quota.'+section.hint))
       if (section.available !== true) {
         return h('span', null,
           h('span', { className: style.quotaLine }, `${t('quota.unavailable')}${section.reason ? ` · ${section.reason}` : ''}`),
@@ -761,7 +776,7 @@ body[data-dsh-arcade] .dsh-triad-switch button[aria-pressed=true]::before {conte
         h('strong',{className:style.title},t('header.title')),
         h('span',{className:style.meta,title:cwd},h('bdi',null,info?.cwd ? cwd.split(/[\\/]/).filter(Boolean).pop() || cwd : cwd)),
         h('button',{type:'button',className:style.button,'aria-expanded':showQuota,onClick:()=>{
-          if (!showQuota && !quota && !refreshing) loadQuota(false)
+          if (!showQuota && !refreshing) loadQuota(false)
           setShowQuota(v => !v)
         }},showQuota?t('hide'):t('usage')))
       const usage = showQuota && h('div',{className:style.quotaRow},
@@ -769,7 +784,8 @@ body[data-dsh-arcade] .dsh-triad-switch button[aria-pressed=true]::before {conte
         h(QuotaCard,{t,label:t('quota.dsh')},h(DshQuota,{t,section:dshSection})),
         h(QuotaCard,{t,label:t('quota.agy')},h(AgyQuota,{t,section:agySection})),
         h('button',{type:'button',className:style.button,disabled:refreshing,onClick:()=>loadQuota(true)},refreshing?t('quota.loading'):t('quota.refresh')),
-        quotaError && h('span',{className:style.status},quotaError))
+        quota?.readAt && h('span',{className:style.status},t('quota.snapshot')+' '+timeLabel(quota.readAt)),
+        quotaError && h('span',{className:style.status,role:'alert'},quotaError))
       const picker = h('div',{className:'dsh-triad-switch',role:'group','aria-label':t('header.title')},
         ['codex','dsh','agy'].map(source => h('button',{type:'button',key:source,className:style.button,
           'aria-pressed':current===source,onClick:()=>setCurrent(source)},

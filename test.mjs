@@ -124,3 +124,42 @@ test('Codex filters other threads and interrupts the matching turn only',async t
     assert.deepEqual(seen.find(e=>e.method==='turn/interrupt').params,{threadId:'thread-a',turnId:'turn-a'})
   } finally { f.dispose(); t.mock.restoreAll(); syncBuiltinESMExports() }
 })
+
+test('on-demand quotas distinguish login wallet from API billing and invalidate the model cache',async t=>{
+  let provider='deepseek-official',starts=0,walletCalls=0
+  t.mock.method(childProcess,'spawn',(name,args)=>{
+    starts++
+    const p=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stderr:new PassThrough(),stdout:new PassThrough(),kill(){}})
+    if(args.includes('/usage'))setImmediate(()=>{p.stdout.end('Demo\tLimit Remaining\t42%\n');p.emit('close',0)})
+    else p.stdin.on('data',chunk=>{
+      const {method,id}=JSON.parse(String(chunk))
+      if(id==null)return
+      const result=method==='initialize'?{}:{rateLimits:{primary:{usedPercent:99,resetsAt:1e30,windowDurationMins:300}}}
+      setImmediate(()=>p.stdout.write(JSON.stringify({id,result})+'\n'))
+    })
+    return p
+  })
+  syncBuiltinESMExports()
+  const f=fixture({
+    agentDefaultModel:{currentSelection:()=>({provider,model:'Demo'})},
+    deepseekAccount:{getBalance(){walletCalls++;return {status:'ready',value:[{currency:'CNY',balance:'0.00',extra:'not-for-client'}]}}}
+  })
+  try{
+    const quota=async()=>JSON.parse((await f.call('quota')).data)
+    assert.equal(starts,0)
+    const api=await quota()
+    assert.equal(api.dsh.hint,'apiBilling')
+    assert.equal(walletCalls,0)
+    assert.equal(api.codex.primary.resetsAt,null)
+    assert.equal(api.agy.rows[0][2],'42%')
+    const count=starts
+    assert.deepEqual(await quota(),api)
+    assert.equal(starts,count)
+    provider='deepseek-account'
+    const account=await quota()
+    assert.deepEqual(account.dsh.wallets,[{currency:'CNY',balance:'0.00'}])
+    provider='another-provider'
+    assert.equal((await quota()).dsh.hint,'provider')
+    assert.equal(walletCalls,1)
+  }finally{f.dispose();t.mock.restoreAll();syncBuiltinESMExports()}
+})

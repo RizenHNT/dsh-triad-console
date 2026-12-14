@@ -459,7 +459,8 @@ function createAgyBridge(config) {
 /** Format a unix-seconds instant for the header, using the Host's local zone. */
 function toIsoTime(seconds) {
   if (!Number.isFinite(seconds)) return null
-  return new Date(seconds * 1000).toISOString()
+  const d=new Date(seconds*1000)
+  return Number.isFinite(+d) ? d.toISOString() : null
 }
 
 /**
@@ -472,7 +473,7 @@ function toIsoTime(seconds) {
  */
 export function apply(ctx, config) {
   const settings = resolveConfig(config)
-  const version = '1.1.0'
+  const version = '1.1.1'
   const codex = createCodexBridge(settings, version)
   const agy = createAgyBridge(settings)
   /** Per-Session conversation state: the Codex thread, the agy conversation, DSH messages. */
@@ -535,44 +536,40 @@ export function apply(ctx, config) {
     return { available: true, rows }
   }
 
-  /** DSH quota section: the DeepSeek wallet balance (account session or API key) and the routed model. */
-  const readDshQuota = async () => {
-    const selection = modelSelection()
-    const route = selection === null ? null : { provider: selection.provider, model: selection.model }
-    const account = ctx.get('deepseekAccount')
-    if (!account?.getBalance) return { available:false, reason:'DeepSeek account unavailable', model:route }
-    let outcome
-    try {
-      outcome = await account.getBalance({
-        version,
-        locale: settings.accountLocale,
-        timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
-      })
-    } catch {
-      return { available: false, reason: '余额查询失败', model: route }
-    }
-    if (!outcome) return { available:false, reason:'DeepSeek account unavailable', model:route }
-    if (outcome.status !== 'ready') {
-      const code = outcome.status === 'failed' ? String(outcome.code ?? 'failed') : 'failed'
-      return { available: false, reason: code, model: route }
-    }
-    const wallets = (Array.isArray(outcome.value) ? outcome.value : []).map((wallet) => ({
-      currency: typeof wallet?.currency === 'string' ? wallet.currency : '',
-      balance: typeof wallet?.balance === 'string' ? wallet.balance : '',
-    }))
-    return { available: wallets.length > 0, reason: wallets.length > 0 ? null : '无余额记录', wallets, model: route }
+  // Only the authenticated wallet service is queried. Never read credentials or
+  // pass a login-wallet amount off as the selected API provider's balance.
+  const readDshQuota = async (selection) => {
+    const missing=hint=>({available:false,hint})
+    if(['deepseek-official','deepseek'].includes(selection?.provider))return missing('apiBilling')
+    if(selection?.provider!=='deepseek-account')return missing('provider')
+    const account=ctx.get('deepseekAccount')
+    if(!account?.getBalance)return missing('walletLogin')
+    let timer
+    try{
+      const r=await Promise.race([
+        account.getBalance({version,locale:settings.accountLocale,timezoneOffsetSeconds:-new Date().getTimezoneOffset()*60}),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve({status:'timeout'}),9000)})
+      ])
+      if(!r)return missing('walletLogin')
+      if(r.status!=='ready'||!Array.isArray(r.value))return missing('walletFailed')
+      const wallets=r.value.filter(w=>['CNY','USD'].includes(w?.currency)&&typeof w.balance==='string'&&/^-?\d+(\.\d+)?$/.test(w.balance))
+        .slice(0,4).map(({currency,balance})=>({currency,balance}))
+      return wallets.length?{available:true,wallets}:missing('walletFailed')
+    }catch{return missing('walletFailed')}finally{clearTimeout(timer)}
   }
 
   const unavailable = (reason) => ({ available: false, reason })
 
   const readQuota = async (refresh) => {
     const now = Date.now()
-    const cached = quotaCache.value
+    const selection=modelSelection()
+    const key=JSON.stringify([selection?.provider,selection?.model])
+    const cached=key===quotaCache.key?quotaCache.value:null
     if (refresh !== true && cached !== null && now - quotaCache.at < settings.quotaCacheMs) return cached
     const [codexSection, agySection, dshSection] = await Promise.all([
-      readCodexQuota().catch((error) => unavailable(errorMessage(error))),
-      readAgyQuota(process.cwd()).catch((error) => unavailable(errorMessage(error))),
-      readDshQuota().catch((error) => unavailable(errorMessage(error))),
+      readCodexQuota().catch(() => unavailable('Check Codex CLI login')),
+      readAgyQuota(process.cwd()).catch(() => unavailable('Check agy CLI login')),
+      readDshQuota(selection).catch(() => ({available:false,hint:'walletFailed'})),
     ])
     const value = {
       readAt: new Date(now).toISOString(),
@@ -580,6 +577,7 @@ export function apply(ctx, config) {
       agy: agySection,
       dsh: dshSection,
     }
+    quotaCache.key = key
     quotaCache.at = now
     quotaCache.value = value
     return value
